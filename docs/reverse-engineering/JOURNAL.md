@@ -1006,3 +1006,16 @@ Next: somebody listening to the LOW-confidence clips and to the lines for single
 - Not in the original: the original's level screen cycles through the scheme files with left and right and has nothing else. This implementation adds two entries before them, "Random (per match)" (one scheme for every round until the match is won) and "Random (per round)" (drawn again before each round, never the same twice in a row). With team play only "per match" is offered, because the teams come from the scheme. The drawn scheme is shown for three seconds at the start of the round. Saved as `scheme_random` in options.ini (0, 1, 2; not an original key); `--scheme random-match` and `--scheme random-round`. Campaigns and network games are not affected.
 - Not in the original: Enter on the scheme line opens a list ("Select a scheme:", seven lines, scrollbar, Enter takes, Esc cancels), drawn after the original's campaign file box (message 1250), with a half-size picture of the marked scheme in the classic theme (level 0) below it. The picture shows every cell the file has; the brick density is applied only when a round starts, so a scheme with density below 100 has fewer bricks in play than shown. In the original, Enter on any line of this screen starts the match; here it does so on the other lines only.
 - The saved scheme file name stays the one drawn last. That the original has no random scheme is taken from the existing level screen implementation (which follows the original's second pre-game screen) and was not checked again in Ghidra for this change; Confidence: MEDIUM. The drawing itself is new design, not recovered.
+
+## 2026-12-09
+
+### Discovery: where the original drops a bomb while running
+
+A player reported that bombs dropped while running land under the player more often than in the original. Measured in the original under Wine (D52, D53 in `dynamic-analysis.md`): the bomb goes into the cell of the player's position at the instant of the press, with no measurable delay (41 trials, 50 to 450 ms after starting to run; every one matches the cell of x = 40 + 0.182 t). The modern implementation reads the key at the next 50 ms step and moves the player before making the bomb, while the screen shows a blend that is up to a step behind: the cell differs from the original's in 35 % of presses, always one cell ahead.
+
+Evidence: `tools/diagnostics/bomb_drop_original.py`, `measurements/bomb-drop-while-running.csv`, the modern core run with the same presses.
+
+Confidence: CONFIRMED (original), HIGH (modern, computed with the gameplay core).
+
+Next: decide the modern rule (the place at the start of the step: 90 % agreement; the middle of the last step: 94 %).
+

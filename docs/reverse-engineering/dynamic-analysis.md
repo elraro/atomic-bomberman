@@ -112,6 +112,21 @@ Unexplained, from a first attempt at D50 in which one key press was lost and the
 
 | D51 | **Both players killed by one bomb.** Player 1's bomb on (4,0) kills player 1 on (4,0) and player 2 on (2,0) in the same instant (+2.000 s, death sounds for both). The round clock stops, the death animations play, and 3.7 s later the "DRAW GAME" screen appears. Player 1's kill count stays 0 (one kill, one suicide) | Timestamps, screenshots | Round result: nobody left is a draw; kill scoring +1 / −1 |
 
+## Bomb dropped while running (session 9)
+
+Question from a player's report: with the bomb key pressed while running, the original "mostly" leaves the bomb behind the player, this implementation more often under the player.
+
+Method: `tools/diagnostics/bomb_drop_original.py`, run on a virtual X server (Xvfb, so no keys reach anything else), keys sent through the X test extension (the delay between two keys is sent to within about 1 ms). Open scheme (`testopen.sch`, closing walls off). Player 1 starts at rest at the centre of (0,0) (x = 40); Right goes down at time 0 and Space at time t; Alt+C (the game's screenshot) follows at once. t from 50 to 450 ms in steps of 10, in random order, over two runs. Results: `measurements/bomb-drop-while-running.csv`.
+
+| # | Observation | Evidence | Confirms |
+|---|---|---|---|
+| D52 | **The bomb goes into the cell the player's position point is in at the moment of the press, with no delay that can be measured.** The bomb is in cell 0 for t ≤ 100 ms and in cell 1 from 110 ms; in cell 1 up to 320 ms and in cell 2 from 330 ms. Cell 1 begins at x = 60 (20 px from the start), cell 2 at x = 100 (60 px): at 182 px/s (D17) the point gets there at 110 and 330 ms. Every one of the 41 trials agrees with "cell of 40 + 0.182 t" | Bomb position in a screenshot 1.3 s after the start | Players, "Actions": the cell is decided by the position point; the key is read every frame (D10), so the press takes effect at once |
+| D53 | In the screenshot taken at the press, the bomb is already drawn, and the centre of the player's head is 5.2 px behind the position point (running east; spread ±1.5 px over the 41 shots, independent of t). The sprite on screen is where the game is | Head band above the field (y 40-66) against a reference shot | The screen shows the player's current place: what the player sees at the press is what decides the cell |
+
+What this means for the modern implementation (fixed 50 ms steps, drawing blended between the last two steps): the key is read at the next step, and that step moves the player 9.23 px before the bomb is made, while the screen is still up to one step behind. Run in the modern core (the same press at a random moment while running east), the cell chosen is the one the original would choose (the cell of the point shown on screen at the press) in **65 %** of presses; in the other 35 % it is the next cell ahead. The point used lies on average **13.8 px** ahead of the one shown, and the bomb's centre is behind the shown point in 16 % of presses against 50 % in the original. This matches the report. Taking the place at the start of the step instead gives 90 % (4.6 px ahead); taking the middle of the last step (the place shown on screen, on average, while the press was waiting to be read) gives 94 % with no bias (0.0 px; 4 % one cell ahead, 2 % one cell behind).
+
+Confidence: CONFIRMED for the original (D52, D53). The modern figures come from the modern core and assume the modern drawing shows the sprite with the same hotspot as the original (it uses the original's animation frames and hotspots; not compared on screen).
+
 ## Not yet possible
 
 Attaching a debugger, and reading game memory directly. Remaining scenarios of `docs/testing/original-behaviour.md` can now be scripted one by one.
