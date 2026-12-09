@@ -1299,6 +1299,57 @@ void testSmoothOthers() {
     }
 }
 
+// Bug report: the last second of a round (after it is decided, while the field stays on screen)
+// stuttered: the picture switched from the paced guess to the server's states as they came in.
+// Bob stands on his own bomb; once that has decided the round, Ann walks.
+void testPictureAfterDecision() {
+    Harness h;
+    CHECK(h.start("", 0));
+    Client& ann = h.join("Ann");
+    Client& bob = h.join("Bob");
+    CHECK(h.until([&] { return ann.lobby().clients.size() == 2 && bob.state() == Client::State::Lobby; }));
+    ann.setPredictionSteps(3);
+    PlayerInput bomb;
+    bomb.button1 = true;
+    bob.setInput(bomb);
+    ann.sendStart();
+    CHECK(h.until([&] { return ann.state() == Client::State::Round && bob.state() == Client::State::Round; }));
+    CHECK(h.until([&] { return ann.state() != Client::State::Round || (ann.world() != nullptr && ann.world()->roundOver()); }, 10000));
+    // Whichever way is open.
+    PlayerInput walk;
+    const World& w = *ann.world();
+    const Cell at = pixelToCell(w.player(0).x, w.player(0).y);
+    int dir = 0;
+    for (int d = 0; d < 4; ++d)
+        if (w.tile(step(at, d)) == Tile::Blank) dir = d;
+    walk.dir[static_cast<std::size_t>(dir)] = true;
+    ann.setInput(walk);
+    int samples = 0, guessed = 0, back = 0, leaps = 0, moved = 0;
+    int last = 0;
+    bool first = true;
+    for (int waited = 0; waited < 3000 && ann.state() == Client::State::Round; waited += 5) {
+        h.turn();
+        if (ann.state() != Client::State::Round) break;
+        ++samples;
+        if (ann.view() != ann.world()) ++guessed;
+        const Player& p = ann.view()->player(0);
+        const int along = dir == 0 ? -p.y : dir == 1 ? p.x : dir == 2 ? p.y : -p.x;
+        if (!first) {
+            if (along < last) ++back;          // walking one way: the picture never goes back
+            if (along > last + 2 * 10) ++leaps;  // nor on by more than two steps at once
+            if (along > last) ++moved;
+        }
+        last = along;
+        first = false;
+    }
+    std::printf("  after the decision: %d samples, %d guessed, %d moved, %d back, %d leaps\n", samples, guessed, moved, back, leaps);
+    CHECK(samples > 20);
+    CHECK(guessed * 10 >= samples * 9);
+    CHECK(moved > 0);
+    CHECK_EQ(back, 0);
+    CHECK_EQ(leaps, 0);
+}
+
 void testPrediction() {
     Harness h;
     CHECK(h.start("", 0));
@@ -2807,6 +2858,7 @@ int main(int argc, char** argv) {
         {"no udp path", testNoUdpPath},
         {"left behind", testLeftBehind},
         {"cookie", testCookie},
+        {"picture after the decision", testPictureAfterDecision},
         {"prediction", testPrediction},
         {"jitter", testJitter},
         {"smooth others", testSmoothOthers},

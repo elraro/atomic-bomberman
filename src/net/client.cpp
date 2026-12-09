@@ -782,7 +782,10 @@ void Client::predict(const EventSink& events) {
     if (!predicted_) predicted_ = std::make_unique<World>(*world_);
     else *predicted_ = *world_;
     predicted_->ownRandom(applied_ * 2654435761u + 7u);  // chance cannot be guessed: any numbers will do until the server's arrive
-    for (std::uint32_t s = applied_ + 1; s <= target_ && !predicted_->roundOver(); ++s) {
+    // Once the round is decided it runs on for a second (the field stays on screen), and the
+    // guess goes on with it, up to the round's last step once the server has named it.
+    const std::uint32_t last = ended_ ? std::min(target_, end_.steps) : target_;
+    for (std::uint32_t s = applied_ + 1; s <= last; ++s) {
         std::array<PlayerInput, kMaxPlayers> input{};
         for (std::size_t i = 0; i < input.size(); ++i) input[i] = world_->player(static_cast<int>(i)).lastInput;
         const auto own = mine_.find(s);
@@ -818,7 +821,7 @@ void Client::showOthers(const std::array<bool, kMaxPlayers>& own) {
         othersStep_ = newest > static_cast<std::uint32_t>(othersDelay_) ? newest - static_cast<std::uint32_t>(othersDelay_) : 1;
     else if (othersStep_ + static_cast<std::uint32_t>(othersDelay_) + 4 < newest) othersStep_ += 2;
     else if (othersStep_ < newest) ++othersStep_;
-    else {
+    else if (!ended_) {  // (after the round's end no more steps come: that is not a slow line)
         ++othersShort_;
         if (now_ - othersShortAt_ >= 500 || othersShortAt_ == 0) othersDelay_ = std::min(othersDelay_ + 1, 8);
         othersShortAt_ = now_;
@@ -866,20 +869,16 @@ int Client::advance(std::uint64_t nowMs, const std::function<void(World&)>& befo
                 ++ran;
             }
             if (!ready_) return ran;
-            if (world_->roundOver() || ended_) {
-                // Nothing to guess once the round is decided: show the confirmed state.
-                if (predictedValid_ && before) before(*predicted_);
-                predictedValid_ = false;
-            } else {
-                if (nowMs > nextLocalAt_ + 500) nextLocalAt_ = nowMs;  // after a stall: no burst of steps
-                while (nowMs >= nextLocalAt_) {
-                    if (before) before(predictedValid_ ? *predicted_ : *world_);
-                    predict(after);
-                    // The picture is blended from when the step was due, not from when this frame
-                    // came: a late frame would otherwise start the blend again and hitch.
-                    lastStepAt_ = nextLocalAt_;
-                    nextLocalAt_ += kStepMs;
-                }
+            // Paced by the local clock until the round's last step, the second after it is decided
+            // included (showing the confirmed state then, as it came in, made the end stutter).
+            if (nowMs > nextLocalAt_ + 500) nextLocalAt_ = nowMs;  // after a stall: no burst of steps
+            while (nowMs >= nextLocalAt_) {
+                if (before) before(predictedValid_ ? *predicted_ : *world_);
+                predict(after);
+                // The picture is blended from when the step was due, not from when this frame
+                // came: a late frame would otherwise start the blend again and hitch.
+                lastStepAt_ = nextLocalAt_;
+                nextLocalAt_ += kStepMs;
             }
         } else {
             // Nothing guessed (a player who chose not to, or someone watching): the server's states
@@ -894,21 +893,16 @@ int Client::advance(std::uint64_t nowMs, const std::function<void(World&)>& befo
                 ++ran;
             }
             if (!ready_) return ran;
-            if (world_->roundOver() || ended_) {
-                if (predictedValid_ && before) before(*predicted_);
-                predictedValid_ = false;
-            } else {
-                if (nowMs > nextLocalAt_ + 500) nextLocalAt_ = nowMs;  // after a stall: no burst of steps
-                while (nowMs >= nextLocalAt_) {
-                    if (before) before(predictedValid_ ? *predicted_ : *world_);
-                    if (!predicted_) predicted_ = std::make_unique<World>(*world_);
-                    else *predicted_ = *world_;
-                    showOthers({});
-                    predictedValid_ = true;
-                    target_ = othersStep_;
-                    lastStepAt_ = nextLocalAt_;
-                    nextLocalAt_ += kStepMs;
-                }
+            if (nowMs > nextLocalAt_ + 500) nextLocalAt_ = nowMs;  // after a stall: no burst of steps
+            while (nowMs >= nextLocalAt_) {
+                if (before) before(predictedValid_ ? *predicted_ : *world_);
+                if (!predicted_) predicted_ = std::make_unique<World>(*world_);
+                else *predicted_ = *world_;
+                showOthers({});
+                predictedValid_ = true;
+                target_ = othersStep_;
+                lastStepAt_ = nextLocalAt_;
+                nextLocalAt_ += kStepMs;
             }
         }
     } catch (const std::exception& e) {
