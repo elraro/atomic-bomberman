@@ -2214,6 +2214,38 @@ void testGuessesAboutChanceAreNotShown() {
     CHECK_EQ(othersOff, 0);
 }
 
+// Bug report: picking up a disease in a network game made the own player jump away and back.
+// The guess rolled a disease of its own (a swap, slow, fast, reversed) until the server's arrived.
+// In a guess, a powerup whose effect is chance is taken off the field and does nothing else.
+void testGuessedPickupsDecideNothing() {
+    const Scheme scheme = Scheme::pillars();
+    int movedWhenConfirmed = 0, changedInGuess = 0, leftOnField = 0;
+    for (std::uint32_t seed = 1; seed <= 60; ++seed)
+        for (int type : {kPowDisease, kPowSuperDisease, kPowRandom}) {
+            World start{Values::defaults(), seed};
+            start.startRound(scheme, false);
+            for (int i = 0; i < 4; ++i) start.addPlayer(i);
+            start.endStartFreeze();
+            const Player before = start.player(0);
+            const Cell here = pixelToCell(before.x, before.y);
+            World real = start, guess = start;
+            guess.ownRandom(seed * 7919u + 3u);
+            real.placePowerup(here, type, PowerupState::Revealed);
+            guess.placePowerup(here, type, PowerupState::Revealed);
+            Inputs idle{};
+            real.tick(50, idle);
+            guess.tick(50, idle);
+            const Player& r = real.player(0);
+            const Player& g = guess.player(0);
+            movedWhenConfirmed += r.x != before.x || r.y != before.y ? 1 : 0;  // a swap
+            changedInGuess += g.x != before.x || g.y != before.y || g.disease != before.disease || g.inventory != before.inventory ? 1 : 0;
+            leftOnField += guess.powerup(here).state != PowerupState::None ? 1 : 0;
+        }
+    CHECK(movedWhenConfirmed > 0);  // the situation of the report does come up
+    CHECK_EQ(changedInGuess, 0);
+    CHECK_EQ(leftOnField, 0);
+}
+
 // A bomb the belt holds against a block is silent; a kicked bomb that stops is heard once.
 void testConveyorIsQuiet() {
     Scheme s = Scheme::pillars();
@@ -2473,6 +2505,7 @@ int main() {
         {"ai attack and start cell", testAiAttackKeepsAwayFromStart},
         {"state transfer", testStateTransfer},
         {"guesses about chance are not shown", testGuessesAboutChanceAreNotShown},
+        {"guessed pickups decide nothing", testGuessedPickupsDecideNothing},
         {"free assets", testFreeAssets},
         {"typed text", testTypedText},
     };

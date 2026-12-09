@@ -843,8 +843,10 @@ void World::updateDisease(int playerIndex, int dt) {
 
 void World::pickUp(int playerIndex, int type) {
     Player& p = players_[static_cast<std::size_t>(playerIndex)];
+    // A guess (ownRandom) cannot know what chance makes of this pickup: it waits for the server.
+    if (guess_ && (type == kPowRandom || type == kPowDisease || type == kPowSuperDisease)) return;
     // Any pickup may cure the player's diseases.
-    if (values_.get(vid::kDiseasesCurable) != 0 &&
+    if (!guess_ && values_.get(vid::kDiseasesCurable) != 0 &&
         rng_.below(std::max(1, values_.get(vid::kDiseaseCureChance))) == 0)
         cureDiseases(p);
 
@@ -1483,7 +1485,10 @@ void World::updatePlayer(int i, int dt, const PlayerInput& in) {
     handleButtons(i, effective);
 }
 
-void World::ownRandom(std::uint32_t seed) { rng_.setState(seed); }
+void World::ownRandom(std::uint32_t seed) {
+    rng_.setState(seed);
+    guess_ = true;
+}
 
 void World::keepToConfirmed(const World& confirmed, const std::array<bool, kMaxPlayers>& own) {
     for (std::size_t i = 0; i < powerups_.size(); ++i) {

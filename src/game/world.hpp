@@ -382,7 +382,11 @@ public:
 
     // --- guessing ahead (network play) ---
     // A copy made to guess ahead draws its own random numbers (the guesses about chance are
-    // wrong until the server's word arrives; see keepToConfirmed).
+    // wrong until the server's word arrives; see keepToConfirmed). It is also marked as a
+    // guess: a powerup picked up in it whose effect is decided by chance (a disease, the
+    // "random" powerup, the chance of a cure) is taken off the field but changes nothing
+    // about the player until the server says what it did. A guessed disease moved the own
+    // player wrongly (a swap even to another player's place) for the moment until then.
     void ownRandom(std::uint32_t seed);
     // For such a copy, after it has been run ahead of `confirmed`: whatever in it was decided
     // by chance is taken back to what is confirmed, so that a guess about chance is never
@@ -459,6 +463,7 @@ private:
     int roundLimitMs_ = -1;
     int enclosementDepth_ = 0;
     bool winByKills_ = false;
+    bool guess_ = false;  // set by ownRandom: not part of the state, never saved or hashed
     int controlDelayMs_ = 0;
     int regenerationSeconds_ = 0;
     int regenerationMs_ = 0;
