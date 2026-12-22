@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 # The release number: shown on the main menu and by --version. Releases are tagged v<this>.
-project(AtomicBombermanModern VERSION 1.0 LANGUAGES CXX)
+project(AtomicBombermanModern VERSION 1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
